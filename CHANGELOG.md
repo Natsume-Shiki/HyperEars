@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-01
+
 ### 状态栏耳机图标（可选）
 
 - 新增默认关闭的「状态栏耳机图标」开关：连接已接受的耳机时点亮系统 `wireless_headset`
@@ -1039,7 +1041,8 @@ MOONDROP Pudding 实机适配；同时更新 Android、Kotlin 与 Gradle 构建�
 - Release 构建改用独立环境变量签名，不再使用 debug 证书。
 - 增加 CI、标签发布、APK 签名验证和 SHA-256 产物。
 
-[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.2.1...HEAD
+[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.0...HEAD
+[3.4.0]: https://github.com/silverpoetry/HyperEars/compare/v3.3.0...v3.4.0
 [3.2.1]: https://github.com/silverpoetry/HyperEars/compare/v3.2.0...v3.2.1
 [2.3.1]: https://github.com/silverpoetry/HyperEars/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/silverpoetry/HyperEars/compare/v2.2.1...v2.3.0
