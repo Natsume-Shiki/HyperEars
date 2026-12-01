@@ -28,6 +28,32 @@ class ModuleSettingsTest {
     }
 
     @Test
+    fun statusBarHeadsetIconIsOptInAndSurvivesRoundTrip() {
+        assertFalse(ModuleSettings().statusBarHeadsetIcon)
+
+        val storage = TestSharedPreferences()
+        ModuleSettingsStore.write(storage, ModuleSettings(statusBarHeadsetIcon = true))
+        assertTrue(ModuleSettingsStore.read(storage).statusBarHeadsetIcon)
+
+        ModuleSettingsStore.write(storage, ModuleSettings())
+        assertFalse(ModuleSettingsStore.read(storage).statusBarHeadsetIcon)
+    }
+
+    @Test
+    fun statusBarIconDelayDefaultsTo3000IsClampedAndSurvivesRoundTrip() {
+        assertEquals(3000, ModuleSettings().statusBarIconDelayMs)
+        assertEquals(ModuleSettings.MIN_STATUS_ICON_DELAY_MS,
+            ModuleSettings.clampStatusBarIconDelayMs(-1))
+        assertEquals(ModuleSettings.MAX_STATUS_ICON_DELAY_MS,
+            ModuleSettings.clampStatusBarIconDelayMs(999_999))
+        assertEquals(5000, ModuleSettings.clampStatusBarIconDelayMs(5000))
+
+        val storage = TestSharedPreferences()
+        ModuleSettingsStore.write(storage, ModuleSettings(statusBarIconDelayMs = 7000))
+        assertEquals(7000, ModuleSettingsStore.read(storage).statusBarIconDelayMs)
+    }
+
+    @Test
     fun moreSettingsTargetRejectsUnknownStoredValues() {
         assertEquals(
             MoreSettingsTarget.VENDOR_APP,

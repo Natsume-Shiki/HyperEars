@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,10 +37,12 @@ import dev.hyperears.ui.components.MiuixHyperEarsPage
 import dev.hyperears.ui.components.rememberSwitchHaptics
 import dev.hyperears.ui.theme.UiPreferences
 import dev.hyperears.ui.theme.UiStyle
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -122,6 +125,18 @@ fun MiuixSettingsScreen(
                         checked = settings.headsetDetailNotification,
                         onCheckedChange = { onSettingsChanged(settings.copy(headsetDetailNotification = it)) },
                     )
+                    MiuixSwitchPreference(
+                        title = "状态栏耳机图标",
+                        summary = "连接受支持的耳机后点亮状态栏无线耳机图标。需勾选 com.android.bluetooth 作用域。",
+                        checked = settings.statusBarHeadsetIcon,
+                        onCheckedChange = { onSettingsChanged(settings.copy(statusBarHeadsetIcon = it)) },
+                    )
+                    if (settings.statusBarHeadsetIcon) {
+                        MiuixStatusBarIconDelayPreference(
+                            delayMs = settings.statusBarIconDelayMs,
+                            onDelayChange = { onSettingsChanged(settings.copy(statusBarIconDelayMs = it)) },
+                        )
+                    }
                 }
             }
             item(key = "application-header") {
@@ -379,6 +394,35 @@ private fun MiuixMoreSettingsPreference(
             MoreSettingsTarget.entries.getOrNull(index)?.let { target ->
                 if (target != selected) onSelected(target)
             }
+        },
+    )
+}
+
+@Composable
+private fun MiuixStatusBarIconDelayPreference(
+    delayMs: Int,
+    onDelayChange: (Int) -> Unit,
+) {
+    var value by remember(delayMs) { mutableFloatStateOf(delayMs.toFloat()) }
+    BasicComponent(
+        title = "图标点亮延迟",
+        summary = "避开 MIUI 连接初期的状态栏重算。默认 3000 毫秒。",
+        endActions = {
+            Text(
+                text = "${value.roundToInt()} ms",
+                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            )
+        },
+        bottomAction = {
+            Slider(
+                value = value,
+                onValueChange = { value = it },
+                onValueChangeFinished = {
+                    onDelayChange(ModuleSettings.clampStatusBarIconDelayMs(value.roundToInt()))
+                },
+                valueRange = ModuleSettings.MIN_STATUS_ICON_DELAY_MS.toFloat()..
+                    ModuleSettings.MAX_STATUS_ICON_DELAY_MS.toFloat(),
+            )
         },
     )
 }

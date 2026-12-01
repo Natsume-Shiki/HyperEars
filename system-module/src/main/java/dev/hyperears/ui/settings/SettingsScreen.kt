@@ -27,6 +27,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +57,7 @@ import dev.hyperears.root.RootActionState
 import dev.hyperears.settings.ModuleSettings
 import dev.hyperears.settings.HeadsetConnectionPresentation
 import dev.hyperears.settings.MoreSettingsTarget
+import kotlin.math.roundToInt
 import dev.hyperears.ui.components.HyperEarsPage
 import dev.hyperears.ui.components.rememberSwitchHaptics
 import dev.hyperears.ui.theme.UiPreferences
@@ -132,6 +135,20 @@ fun SettingsScreen(
                         checked = settings.headsetDetailNotification,
                         onCheckedChange = { onSettingsChanged(settings.copy(headsetDetailNotification = it)) },
                     )
+                    PreferenceDivider()
+                    TogglePreference(
+                        title = "状态栏耳机图标",
+                        detail = "连接受支持的耳机后点亮状态栏无线耳机图标。需勾选 com.android.bluetooth 作用域。",
+                        checked = settings.statusBarHeadsetIcon,
+                        onCheckedChange = { onSettingsChanged(settings.copy(statusBarHeadsetIcon = it)) },
+                    )
+                    if (settings.statusBarHeadsetIcon) {
+                        PreferenceDivider()
+                        StatusBarIconDelayPreference(
+                            delayMs = settings.statusBarIconDelayMs,
+                            onDelayChange = { onSettingsChanged(settings.copy(statusBarIconDelayMs = it)) },
+                        )
+                    }
                 }
             }
             item(key = "application-header") {
@@ -749,6 +766,47 @@ private fun PreferenceDivider() {
         modifier = Modifier.padding(horizontal = 16.dp),
         color = MaterialTheme.colorScheme.outlineVariant,
     )
+}
+
+@Composable
+private fun StatusBarIconDelayPreference(
+    delayMs: Int,
+    onDelayChange: (Int) -> Unit,
+) {
+    var value by remember(delayMs) { mutableFloatStateOf(delayMs.toFloat()) }
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "图标点亮延迟",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "避开 MIUI 连接初期的状态栏重算。默认 3000 毫秒。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = "${value.roundToInt()} ms",
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = { value = it },
+            onValueChangeFinished = {
+                onDelayChange(ModuleSettings.clampStatusBarIconDelayMs(value.roundToInt()))
+            },
+            valueRange = ModuleSettings.MIN_STATUS_ICON_DELAY_MS.toFloat()..
+                ModuleSettings.MAX_STATUS_ICON_DELAY_MS.toFloat(),
+            steps = 29,
+        )
+    }
 }
 
 @Composable

@@ -44,17 +44,31 @@ internal object EarbudSessionService {
     fun registerDevice(
         device: BluetoothDevice,
         identity: EarbudIdentity,
-    ): Boolean = runtime?.connectionManager?.registerDevice(device, identity) == true
+    ): Boolean {
+        val current = runtime ?: return false
+        val registered = current.connectionManager.registerDevice(device, identity)
+        if (registered) {
+            current.statusBarHeadsetIcon.scheduleShow(runCatching { device.address }.getOrNull())
+        }
+        return registered
+    }
 
     fun onPhysicalConnected(address: String) {
         runtime?.connectionManager?.onPhysicalConnected(address)
     }
 
-    fun unregisterDevice(device: BluetoothDevice?): Boolean =
-        runtime?.connectionManager?.unregisterDevice(device) == true
+    fun unregisterDevice(device: BluetoothDevice?): Boolean {
+        val current = runtime ?: return false
+        val removed = current.connectionManager.unregisterDevice(device)
+        // Any real profile teardown ends the whole status-bar icon lifecycle for this process.
+        current.statusBarHeadsetIcon.onDeviceDisconnected()
+        return removed
+    }
 
     fun disconnectAllDevices() {
-        runtime?.connectionManager?.unregisterDevice(null)
+        val current = runtime ?: return
+        current.connectionManager.unregisterDevice(null)
+        current.statusBarHeadsetIcon.onDeviceDisconnected()
     }
 
     fun onDestroy() {
@@ -69,6 +83,7 @@ internal object EarbudSessionService {
         private val context: Context,
     ) : Closeable {
         val connectionManager = EarbudConnectionManager(context)
+        val statusBarHeadsetIcon = StatusBarHeadsetIcon(context)
         private val settingsSubscription = ModuleSettingsRuntime.observe(::applySettings)
         private val controlAppPresence = ControlAppPresenceRegistry(
             context = context,
@@ -220,6 +235,7 @@ internal object EarbudSessionService {
         }
 
         override fun close() {
+            statusBarHeadsetIcon.cancelAndHide()
             connectionManager.close()
             controlAppPresence.close()
             settingsSubscription.close()
@@ -233,6 +249,10 @@ internal object EarbudSessionService {
             connectionManager.setModulePaused(settings.modulePaused)
             connectionManager.updateExternalControlEnabled(settings.yieldToVendorControlApp)
             connectionManager.updateAdapterSelection(settings.disabledAdapterIds, settings.forcedAdapterIds)
+            statusBarHeadsetIcon.setDelayMs(settings.statusBarIconDelayMs)
+            statusBarHeadsetIcon.setEnabled(
+                settings.statusBarHeadsetIcon && !settings.modulePaused,
+            )
         }
     }
 
