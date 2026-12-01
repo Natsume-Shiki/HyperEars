@@ -42,7 +42,24 @@ data class ModuleSettings(
     val forcedAdapterIds: Map<String, String> = emptyMap(),
     val headsetConnectionPresentation: HeadsetConnectionPresentation = HeadsetConnectionPresentation.SMART,
     val headsetDetailNotification: Boolean = false,
-)
+    // Off by default so existing devices and ROMs keep their current status-bar behaviour.
+    val statusBarHeadsetIcon: Boolean = false,
+    // Delay before lighting wireless_headset, to clear MIUI's connection-time icon recompute.
+    val statusBarIconDelayMs: Int = DEFAULT_STATUS_ICON_DELAY_MS,
+) {
+    companion object {
+        const val DEFAULT_STATUS_ICON_DELAY_MS = 3_000
+        const val MIN_STATUS_ICON_DELAY_MS = 0
+        const val MAX_STATUS_ICON_DELAY_MS = 15_000
+
+        fun clampStatusBarIconDelayMs(value: Int): Int =
+            value.coerceIn(MIN_STATUS_ICON_DELAY_MS, MAX_STATUS_ICON_DELAY_MS)
+    }
+}
+
+/** Package-level aliases for the status-bar icon delay bounds used by the runtime controller. */
+const val MIN_STATUS_ICON_DELAY_MS = ModuleSettings.MIN_STATUS_ICON_DELAY_MS
+const val MAX_STATUS_ICON_DELAY_MS = ModuleSettings.MAX_STATUS_ICON_DELAY_MS
 
 /**
  * Settings shared with injected processes through libxposed RemotePreferences.
@@ -63,6 +80,8 @@ object ModuleSettingsStore {
     private const val FORCED_ADAPTER_IDS = "forced_adapter_ids"
     private const val HEADSET_CONNECTION_PRESENTATION = "headset_connection_presentation"
     private const val HEADSET_DETAIL_NOTIFICATION = "headset_detail_notification"
+    private const val STATUS_BAR_HEADSET_ICON = "status_bar_headset_icon"
+    private const val STATUS_BAR_ICON_DELAY_MS = "status_bar_icon_delay_ms"
     private const val REMOTE_MIGRATION_COMPLETE = "remote_migration_complete"
     private const val REMOTE_WRITE_PENDING = "remote_write_pending"
 
@@ -75,6 +94,10 @@ object ModuleSettingsStore {
             preferences.getString(HEADSET_CONNECTION_PRESENTATION, null),
         ),
         headsetDetailNotification = preferences.getBoolean(HEADSET_DETAIL_NOTIFICATION, false),
+        statusBarHeadsetIcon = preferences.getBoolean(STATUS_BAR_HEADSET_ICON, false),
+        statusBarIconDelayMs = ModuleSettings.clampStatusBarIconDelayMs(
+            preferences.getInt(STATUS_BAR_ICON_DELAY_MS, ModuleSettings.DEFAULT_STATUS_ICON_DELAY_MS),
+        ),
         disabledAdapterIds = preferences
             .getStringSet(DISABLED_ADAPTER_IDS, emptySet())
             .orEmpty()
@@ -98,6 +121,11 @@ object ModuleSettingsStore {
             .putBoolean(DIAGNOSTIC_LOGGING, settings.diagnosticLogging)
             .putString(HEADSET_CONNECTION_PRESENTATION, settings.headsetConnectionPresentation.name)
             .putBoolean(HEADSET_DETAIL_NOTIFICATION, settings.headsetDetailNotification)
+            .putBoolean(STATUS_BAR_HEADSET_ICON, settings.statusBarHeadsetIcon)
+            .putInt(
+                STATUS_BAR_ICON_DELAY_MS,
+                ModuleSettings.clampStatusBarIconDelayMs(settings.statusBarIconDelayMs),
+            )
             .putStringSet(DISABLED_ADAPTER_IDS, settings.disabledAdapterIds.toRemotePreferencesSet())
             .putStringSet(FORCED_ADAPTER_IDS,
                 ForcedAdapterSettings.encode(settings.forcedAdapterIds).toRemotePreferencesSet())
@@ -167,6 +195,8 @@ object ModuleSettingsStore {
         FORCED_ADAPTER_IDS,
         HEADSET_CONNECTION_PRESENTATION,
         HEADSET_DETAIL_NOTIFICATION,
+        STATUS_BAR_HEADSET_ICON,
+        STATUS_BAR_ICON_DELAY_MS,
     )
 }
 
