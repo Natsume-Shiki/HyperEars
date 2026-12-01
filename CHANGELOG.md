@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [3.4.1] - 2026-12-01
+
+### 修正
+
+- 「图标点亮延迟」改为以 0.5 秒为一档，读数由毫秒改为秒。此前的滑块按毫秒连续取值，
+  会停在 3002 毫秒这类既不是整秒、也不在 0.5 秒档位上的数值。
+
 ## [3.4.0] - 2026-12-01
 
 ### 状态栏耳机图标（可选）
@@ -1041,7 +1048,8 @@ MOONDROP Pudding 实机适配；同时更新 Android、Kotlin 与 Gradle 构建�
 - Release 构建改用独立环境变量签名，不再使用 debug 证书。
 - 增加 CI、标签发布、APK 签名验证和 SHA-256 产物。
 
-[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.0...HEAD
+[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.1...HEAD
+[3.4.1]: https://github.com/silverpoetry/HyperEars/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/silverpoetry/HyperEars/compare/v3.3.0...v3.4.0
 [3.2.1]: https://github.com/silverpoetry/HyperEars/compare/v3.2.0...v3.2.1
 [2.3.1]: https://github.com/silverpoetry/HyperEars/compare/v2.3.0...v2.3.1

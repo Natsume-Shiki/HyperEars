@@ -773,7 +773,10 @@ private fun StatusBarIconDelayPreference(
     delayMs: Int,
     onDelayChange: (Int) -> Unit,
 ) {
-    var value by remember(delayMs) { mutableFloatStateOf(delayMs.toFloat()) }
+    // 以 0.5 秒为一档，避免毫秒级连续取值；存量值按最近一档对齐后显示。
+    var halfSeconds by remember(delayMs) {
+        mutableFloatStateOf(((delayMs + 250) / 500).toFloat())
+    }
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -786,25 +789,24 @@ private fun StatusBarIconDelayPreference(
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = "避开 MIUI 连接初期的状态栏重算。默认 3000 毫秒。",
+                    text = "避开 MIUI 连接初期的状态栏重算。默认 3 秒，每次调整 0.5 秒。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                text = "${value.roundToInt()} ms",
+                text = "${halfSeconds / 2f} 秒",
                 color = MaterialTheme.colorScheme.primary,
             )
         }
         Slider(
-            value = value,
-            onValueChange = { value = it },
+            value = halfSeconds,
+            onValueChange = { halfSeconds = it.roundToInt().toFloat() },
             onValueChangeFinished = {
-                onDelayChange(ModuleSettings.clampStatusBarIconDelayMs(value.roundToInt()))
+                onDelayChange(ModuleSettings.clampStatusBarIconDelayMs((halfSeconds * 500f).roundToInt()))
             },
-            valueRange = ModuleSettings.MIN_STATUS_ICON_DELAY_MS.toFloat()..
-                ModuleSettings.MAX_STATUS_ICON_DELAY_MS.toFloat(),
-            steps = 29,
+            valueRange = 0f..(ModuleSettings.MAX_STATUS_ICON_DELAY_MS / 500f),
+            steps = (ModuleSettings.MAX_STATUS_ICON_DELAY_MS / 500) - 1,
         )
     }
 }
