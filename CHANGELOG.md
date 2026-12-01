@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [3.4.2] - 2026-12-01
+
+### 调整
+
+- 「图标点亮延迟」上限由 15 秒收窄到 5 秒，仍按 0.5 秒一档，共 11 档。常见的状态栏重算
+  窗口在 1～4 秒之间，原来 15 秒的上限把有效区间挤在滑块左侧；收窄后整条滑块都落在可用
+  范围内，3 秒默认值位于中间偏右，便于微调。已有设置若大于 5 秒，会被钳制到 5 秒。
+
 ## [3.4.1] - 2026-12-01
 
 ### 修正
@@ -1048,7 +1056,8 @@ MOONDROP Pudding 实机适配；同时更新 Android、Kotlin 与 Gradle 构建�
 - Release 构建改用独立环境变量签名，不再使用 debug 证书。
 - 增加 CI、标签发布、APK 签名验证和 SHA-256 产物。
 
-[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.1...HEAD
+[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.2...HEAD
+[3.4.2]: https://github.com/silverpoetry/HyperEars/compare/v3.4.1...v3.4.2
 [3.4.1]: https://github.com/silverpoetry/HyperEars/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/silverpoetry/HyperEars/compare/v3.3.0...v3.4.0
 [3.2.1]: https://github.com/silverpoetry/HyperEars/compare/v3.2.0...v3.2.1

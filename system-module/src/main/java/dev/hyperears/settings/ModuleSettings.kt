@@ -50,7 +50,7 @@ data class ModuleSettings(
     companion object {
         const val DEFAULT_STATUS_ICON_DELAY_MS = 3_000
         const val MIN_STATUS_ICON_DELAY_MS = 0
-        const val MAX_STATUS_ICON_DELAY_MS = 15_000
+        const val MAX_STATUS_ICON_DELAY_MS = 5_000
 
         fun clampStatusBarIconDelayMs(value: Int): Int =
             value.coerceIn(MIN_STATUS_ICON_DELAY_MS, MAX_STATUS_ICON_DELAY_MS)

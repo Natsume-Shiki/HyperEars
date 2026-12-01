@@ -47,10 +47,11 @@ class ModuleSettingsTest {
         assertEquals(ModuleSettings.MAX_STATUS_ICON_DELAY_MS,
             ModuleSettings.clampStatusBarIconDelayMs(999_999))
         assertEquals(5000, ModuleSettings.clampStatusBarIconDelayMs(5000))
+        assertEquals(5000, ModuleSettings.clampStatusBarIconDelayMs(7000))
 
         val storage = TestSharedPreferences()
-        ModuleSettingsStore.write(storage, ModuleSettings(statusBarIconDelayMs = 7000))
-        assertEquals(7000, ModuleSettingsStore.read(storage).statusBarIconDelayMs)
+        ModuleSettingsStore.write(storage, ModuleSettings(statusBarIconDelayMs = 4500))
+        assertEquals(4500, ModuleSettingsStore.read(storage).statusBarIconDelayMs)
     }
 
     @Test
