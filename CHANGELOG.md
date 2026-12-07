@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [3.4.3] - 2026-12-07
+
+### 新增
+
+- 原道 / NiceHCK OriG in：卡片改为四模式（关闭、通透、风噪、降噪），并在其下方新增
+  「降噪深度」三档（普通、深度、实验性），与厂商 App 的「选项」一致。风噪不再是单独的
+  抗风噪开关，而是与其余三个模式并列。
+- 进入降噪时默认使用普通档；设备上报过的档位会保留，从通透或风噪切回降噪时沿用上次档位。
+- 深度档在协议上是三个独立的模式值（`0x02` / `0x03` / `0x10`），状态以设备回报为准，不做
+  乐观更新；深度行只在降噪模式下可用，其余模式置灰。
+- 原生卡片结构无法匹配时，自动回退到原来的三态加抗风噪开关，不会让该分区失效。
+
 ## [3.4.2] - 2026-12-01
 
 ### 调整
@@ -1056,7 +1068,8 @@ MOONDROP Pudding 实机适配；同时更新 Android、Kotlin 与 Gradle 构建�
 - Release 构建改用独立环境变量签名，不再使用 debug 证书。
 - 增加 CI、标签发布、APK 签名验证和 SHA-256 产物。
 
-[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.2...HEAD
+[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.3...HEAD
+[3.4.3]: https://github.com/silverpoetry/HyperEars/compare/v3.4.2...v3.4.3
 [3.4.2]: https://github.com/silverpoetry/HyperEars/compare/v3.4.1...v3.4.2
 [3.4.1]: https://github.com/silverpoetry/HyperEars/compare/v3.4.0...v3.4.1
 [3.4.0]: https://github.com/silverpoetry/HyperEars/compare/v3.3.0...v3.4.0

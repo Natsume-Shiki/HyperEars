@@ -44,6 +44,31 @@ class NiceHckYuanDaoOrigAdapter : NiceHckEarbudAdapter() {
 
     override fun createProtocolSession(): ProtocolSession = NiceHckOrigProtocolSession()
 
+    /** Accepts the model-owned depth request in addition to the standard three-state family. */
+    override val controlRequestContract: ControlRequestContract =
+        ControlRequestContract { adapter, request ->
+            when (request) {
+                is YuanDaoControlRequest.SetAncLevel ->
+                    adapter.effectiveCapabilities().noiseControl
+
+                else -> StandardControlRequestContract.supports(adapter, request)
+            }
+        }
+
+    override val featureStateContract: DeviceFeatureStateContract =
+        StandardDeviceFeatureStateContract.extending { _, state ->
+            state is YuanDaoAncLevelFeatureState
+        }
+
+    override fun controlPolicy(request: ControlRequest): ControlExecutionPolicy = when (request) {
+        // Depth is a mode change on the wire, so only an authoritative report may repaint.
+        is YuanDaoControlRequest.SetAncLevel -> ControlExecutionPolicy(
+            confirmation = ControlConfirmationPolicy.DEVICE_REPORT,
+        )
+
+        else -> super.controlPolicy(request)
+    }
+
     companion object {
         const val ID = "nicehck-yuandao-orig-in"
         val PRESENTATION_ID = MiLinkCardPresentationId(ID)
@@ -73,12 +98,17 @@ private class NiceHckOrigProtocolSession : ProtocolSession {
             NiceHckWireCodec.setNoiseMode(request.mode.toWireMode()),
         )
 
+        request is YuanDaoControlRequest.SetAncLevel -> listOf(
+            NiceHckWireCodec.setNoiseMode(request.level.toWireMode()),
+        )
+
         else -> emptyList()
     }
 
     override fun readback(request: ControlRequest): List<ByteArray> = when {
         request === StandardControlRequest.Refresh -> emptyList()
         request is StandardControlRequest.SetNoiseMode -> listOf(NiceHckWireCodec.queryNoiseMode)
+        request is YuanDaoControlRequest.SetAncLevel -> listOf(NiceHckWireCodec.queryNoiseMode)
         else -> emptyList()
     }
 
@@ -114,6 +144,14 @@ private class NiceHckOrigProtocolSession : ProtocolSession {
                         NoiseModeFeatureState(mode.toDomainMode()),
                     ),
                 )
+                add(
+                    ProtocolEvent.FeatureStateChanged(
+                        YuanDaoAncLevelFeatureState(
+                            current = mode.toAncLevel(),
+                            supported = YuanDaoAncLevelFeatureState.ALL_TIERS,
+                        ),
+                    ),
+                )
             }
         }
     }
@@ -139,5 +177,12 @@ private class NiceHckOrigProtocolSession : ProtocolSession {
         -> NoiseMode.ANC
 
         NiceHckWireCodec.NoiseMode.WIND -> NoiseMode.WIND
+    }
+
+    private fun NiceHckWireCodec.NoiseMode.toAncLevel(): YuanDaoAncLevel? = when (this) {
+        NiceHckWireCodec.NoiseMode.ANC -> YuanDaoAncLevel.NORMAL
+        NiceHckWireCodec.NoiseMode.DEEP_ANC -> YuanDaoAncLevel.DEEP
+        NiceHckWireCodec.NoiseMode.EXPERIMENTAL_ANC -> YuanDaoAncLevel.EXPERIMENTAL
+        else -> null
     }
 }

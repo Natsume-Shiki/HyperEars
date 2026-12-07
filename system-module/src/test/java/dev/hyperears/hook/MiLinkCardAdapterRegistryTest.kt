@@ -63,7 +63,7 @@ class MiLinkCardAdapterRegistryTest {
             MiLinkCardAdapterRegistry.resolve(RoseBudsFeelMk2Adapter.PRESENTATION_ID),
         )
         assertSame(
-            NiceHckOrigMiLinkCardAdapter,
+            YuanDaoFourModeMiLinkCardAdapter,
             MiLinkCardAdapterRegistry.resolve(NiceHckYuanDaoOrigAdapter.PRESENTATION_ID),
         )
         assertSame(
