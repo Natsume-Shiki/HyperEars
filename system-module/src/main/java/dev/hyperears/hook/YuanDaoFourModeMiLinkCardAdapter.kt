@@ -1,31 +1,26 @@
 package dev.hyperears.hook
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.res.ResourcesCompat
-import dev.hyperears.R
-import dev.hyperears.bridge.ModuleContract
 import dev.hyperears.integration.ControlRequest
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.MiLinkCardPresentationId
-import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.NiceHckYuanDaoOrigAdapter
+import dev.hyperears.integration.NoiseMode
 import dev.hyperears.integration.StandardControlRequest
 import dev.hyperears.integration.YuanDaoAncLevel
 import dev.hyperears.integration.YuanDaoAncLevelFeatureState
 import dev.hyperears.integration.YuanDaoControlRequest
 import java.lang.ref.WeakReference
+import kotlin.math.abs
 
 /**
  * Four-mode + depth-tier presentation for the YuanDao OriG in.
@@ -34,11 +29,16 @@ import java.lang.ref.WeakReference
  * separate "选项" row. MiLink's stock card only carries three modes, so this adapter repurposes the
  * native mode slot with four cloned native items.
  *
- * The depth tier rides in the ANC section header instead of a second row: this card's container
- * has a bounded height, so an extra row pushes the footer out of the rounded card. Three compact
- * chips sit at the trailing edge of the "降噪控制" header, visible only while ANC is current.
- * Everything is restored on unbind; if the header cannot be wrapped the card keeps the four-mode
- * surface without depth selection instead of failing the section.
+ * The depth tier rides in the ANC section header instead of a second row: this card's container has
+ * a bounded height, so an extra row pushes the footer out of the rounded card. A compact segmented
+ * control sits at the trailing edge of the "降噪控制" header and is visible only while ANC is
+ * current. The wrapper reuses the header's own measured height, so the row never grows and the
+ * button below it never moves.
+ *
+ * Colors are sampled from the card itself (the header caption and the selected native mode), so the
+ * control stays legible on the translucent card and still follows the host accent. The segments are
+ * text only: a three-arc tier glyph is unreadable at this row height, and it also left a visible
+ * gap whenever the host failed to resolve the module's drawable.
  *
  * Depth is a wire mode (`0x02` / `0x03` / `0x10`), not a separate byte, so selecting a tier is a
  * [YuanDaoControlRequest.SetAncLevel] and the reported mode decides which tier is current.
@@ -110,7 +110,7 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
                 view.setNativeChoiceEnabled(projected.enabled)
                 view.setSelectedTree(MODE_ORDER[index] == projected.mode)
             }
-            host.renderLevelChips(projected)
+            host.renderLevelChips(projected, views)
             if (lastRendered != projected) {
                 lastRendered = projected
                 ModuleLog.debug(
@@ -163,13 +163,15 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
             )
         }
         private val added = mutableListOf<WeakReference<View>>()
-        private val levelChips = mutableListOf<LevelChip>()
-        private var levelGroup: LinearLayout? = null
+        private var levelChips = mutableListOf<LevelChip>()
+        private var levelTrack: LinearLayout? = null
         private var levelWrapper: FrameLayout? = null
         private var levelParent = WeakReference<ViewGroup>(null)
         private var levelTitleParams: ViewGroup.LayoutParams? = null
         private var levelTitleIndex = -1
         private var levelVisible = false
+        private var palette = ChipPalette.FALLBACK
+        private var renderedPalette: ChipPalette? = null
 
         fun createItem(source: View, label: String): View? =
             row.layout.createItem(root, source, label)
@@ -191,35 +193,52 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         }
 
         /**
-         * Wraps the section title so the tier chips can share its row. A new row is not an option:
-         * the card container is height-bounded and a fifth row pushes the footer past the rounded
-         * background, which clips it.
+         * Replaces the section caption with a frame of the caption's own height so the tier control
+         * can share the row. The frame never reports a taller row than the caption did: the card
+         * container is height-bounded, and every extra pixel pushes the footer button down.
          */
         fun installLevelChips(chips: List<LevelChip>): Boolean {
             val titleView = title ?: return false
             val parent = titleView.parent as? ViewGroup ?: return false
             val index = parent.indexOfChild(titleView).takeIf { it >= 0 } ?: return false
             val params = titleView.layoutParams
+            val rowHeight = params.resolveRowHeight(titleView)
+            // A wrap-content caption would keep the control glued to the text; the header lives in
+            // a vertical stack, so claiming the row width only moves the control to the trailing
+            // edge, it does not resize anything.
+            val stacked = parent is LinearLayout && parent.orientation == LinearLayout.VERTICAL
+            val rowWidth = if (stacked && params.width == ViewGroup.LayoutParams.WRAP_CONTENT) {
+                ViewGroup.LayoutParams.MATCH_PARENT
+            } else {
+                params.width
+            }
 
-            val group = LinearLayout(root.context).apply {
+            val track = LinearLayout(root.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    cornerRadius = SEGMENT_CORNER_RADIUS_PX
+                    setColor(withAlpha(palette.base, TRACK_ALPHA))
+                }
                 visibility = View.GONE
             }
-            chips.forEachIndexed { position, chip ->
-                val chipParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+            chips.forEach { chip ->
+                track.addView(
+                    chip.view,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
                 )
-                if (position > 0) chipParams.marginStart = root.context.dp(CHIP_GAP_DP)
-                group.addView(chip.view, chipParams)
             }
 
             val wrapper = FrameLayout(root.context).apply {
-                layoutParams = params.copyWithHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
+                layoutParams = params.copyWithSize(rowWidth, rowHeight)
+                clipChildren = false
+                clipToPadding = false
             }
             parent.removeViewAt(index)
-            // Keep the caption at its natural width so it never runs underneath the chips.
+            // Keep the caption at its natural width so it never runs underneath the control.
             titleView.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -227,7 +246,7 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
             )
             wrapper.addView(titleView)
             wrapper.addView(
-                group,
+                track,
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -237,11 +256,11 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
             parent.addView(wrapper, index)
 
             levelWrapper = wrapper
-            levelGroup = group
+            levelTrack = track
             levelParent = WeakReference(parent)
             levelTitleParams = params
             levelTitleIndex = index
-            levelChips += chips
+            levelChips = chips.toMutableList()
             return true
         }
 
@@ -251,45 +270,56 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
             }
         }
 
-        fun renderLevelChips(state: YuanDaoFourModeCardPolicy.CardState) {
-            if (levelGroup == null) return
+        /**
+         * [nativeItems] are the cloned mode items in [MODE_ORDER] order; the selected one carries
+         * the host accent, the caption carries the host's secondary label color.
+         */
+        fun renderLevelChips(
+            state: YuanDaoFourModeCardPolicy.CardState,
+            nativeItems: List<View>,
+        ) {
+            if (levelTrack == null) return
+            palette = samplePalette(state.mode, nativeItems)
+            if (renderedPalette != palette) {
+                renderedPalette = palette
+                levelTrack?.background = GradientDrawable().apply {
+                    cornerRadius = SEGMENT_CORNER_RADIUS_PX
+                    setColor(withAlpha(palette.base, TRACK_ALPHA))
+                }
+            }
             setLevelVisible(state.depthVisible)
             levelChips.forEach { chip ->
                 val selected = state.depthEnabled && chip.level == state.level
                 val enabled = state.depthEnabled && chip.level in state.supportedLevels
-                chip.update(selected = selected, enabled = enabled)
+                chip.update(selected = selected, enabled = enabled, palette = palette)
             }
         }
 
-        /** Fades the tier chips in only while ANC is current; the header reverts otherwise. */
+        /** Toggles without animation: a skipped animator would leave the control invisible. */
         private fun setLevelVisible(visible: Boolean) {
             if (levelVisible == visible) return
             levelVisible = visible
-            val group = levelGroup ?: return
-            group.animate().cancel()
-            if (!visible) {
-                group.visibility = View.GONE
-                group.alpha = 1f
-                return
-            }
-            if (!group.isAttachedToWindow) {
-                group.alpha = 1f
-                group.visibility = View.VISIBLE
-                return
-            }
-            group.alpha = 0f
-            group.visibility = View.VISIBLE
-            group.animate().alpha(1f).setDuration(REVEAL_DURATION_MS).start()
+            levelTrack?.visibility = if (visible) View.VISIBLE else View.GONE
+        }
+
+        private fun samplePalette(mode: NoiseMode, nativeItems: List<View>): ChipPalette {
+            val base = title?.currentTextColor
+                ?.takeIf { Color.alpha(it) > 0x3F }
+                ?: ChipPalette.FALLBACK.base
+            val selected = nativeItems.getOrNull(MODE_ORDER.indexOf(mode))
+                ?.let(::labelColor)
+            val accent = selected?.takeIf { colorDistance(it, base) > FALLBACK_ACCENT_DISTANCE }
+                ?: root.context.themeColor(android.R.attr.colorControlActivated, ChipPalette.FALLBACK.accent)
+                    .takeIf { colorDistance(it, base) > FALLBACK_ACCENT_DISTANCE }
+                ?: ChipPalette.FALLBACK.accent
+            return ChipPalette(base = base, accent = accent)
         }
 
         fun restore() {
             levelChips.forEach { chip -> chip.view.setOnClickListener(null) }
-            levelChips.clear()
-            levelGroup?.let { group ->
-                group.animate().cancel()
-                (group.parent as? ViewGroup)?.removeView(group)
-            }
-            levelGroup = null
+            levelChips = mutableListOf()
+            levelTrack?.let { track -> (track.parent as? ViewGroup)?.removeView(track) }
+            levelTrack = null
             levelWrapper?.let { wrapper ->
                 val titleView = title
                 if (titleView != null) (titleView.parent as? ViewGroup)?.removeView(titleView)
@@ -325,73 +355,66 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         }
     }
 
-    /** One compact tier chip: tier artwork plus a two-or-three character label. */
+    /** One segment of the tier control: a short label that fills with the host accent. */
     private class LevelChip(
         val level: YuanDaoAncLevel,
         val view: LinearLayout,
-        private val accent: Int,
+        private val label: TextView,
     ) {
-        private var selected: Boolean? = null
+        private var rendered: ChipVisual? = null
 
-        fun update(selected: Boolean, enabled: Boolean) {
-            view.setSelectedTree(selected)
+        fun update(selected: Boolean, enabled: Boolean, palette: ChipPalette) {
             view.isEnabled = enabled
             view.isClickable = enabled
             view.alpha = if (enabled) ENABLED_ALPHA else DISABLED_ALPHA
-            if (this.selected != selected) {
-                this.selected = selected
-                view.background = GradientDrawable().apply {
-                    cornerRadius = CHIP_CORNER_RADIUS_PX
-                    setColor(
-                        if (selected) {
-                            (accent and 0x00FFFFFF) or (CHIP_SELECTED_ALPHA shl 24)
-                        } else {
-                            Color.TRANSPARENT
-                        },
-                    )
+            val visual = ChipVisual(selected, palette)
+            if (rendered == visual) return
+            rendered = visual
+            label.setTextColor(if (selected) palette.accent else palette.base)
+            view.background = if (selected) {
+                GradientDrawable().apply {
+                    cornerRadius = SEGMENT_CORNER_RADIUS_PX
+                    setColor(withAlpha(palette.accent, SEGMENT_SELECTED_ALPHA))
                 }
+            } else {
+                null
             }
         }
     }
 
-    private fun buildLevelChips(context: Context): List<LevelChip> {
-        val tint = depthIconTint(context)
-        val accent = context.themeColor(android.R.attr.colorControlActivated, FALLBACK_ACCENT)
-        return DEPTH_ORDER.map { level ->
-            val chip = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                minimumHeight = context.dp(CHIP_MIN_HEIGHT_DP)
-                setPadding(
-                    context.dp(CHIP_PADDING_H_DP),
-                    0,
-                    context.dp(CHIP_PADDING_H_DP),
-                    0,
-                )
-            }
-            val icon = ImageView(context).apply {
-                setImageDrawable(depthIconDrawable(context, level))
-                imageTintList = tint
-                layoutParams = LinearLayout.LayoutParams(
-                    context.dp(CHIP_ICON_DP),
-                    context.dp(CHIP_ICON_DP),
-                )
-            }
-            val label = TextView(context).apply {
-                text = LEVEL_LABELS.getValue(level)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, CHIP_TEXT_SP)
-                setTextColor(tint)
-                maxLines = 1
-                includeFontPadding = false
-                setPadding(context.dp(CHIP_LABEL_GAP_DP), 0, 0, 0)
-            }
-            chip.addView(icon)
-            chip.addView(label)
-            LevelChip(level, chip, accent)
+    private data class ChipVisual(val selected: Boolean, val palette: ChipPalette)
+
+    private data class ChipPalette(val base: Int, val accent: Int) {
+        companion object {
+            val FALLBACK = ChipPalette(base = 0xFFD5D5DC.toInt(), accent = 0xFF3482FF.toInt())
         }
     }
+
+    /** Follows the card's selected accent so the segments match the native modes. */
+    private fun Context.themeColor(attr: Int, fallback: Int): Int {
+        val values = obtainStyledAttributes(intArrayOf(attr))
+        return try {
+            values.getColor(0, fallback)
+        } finally {
+            values.recycle()
+        }
+    }
+
+    /** Reads a native mode item's caption color, which already encodes the host's accent. */
+    private fun labelColor(view: View): Int? = when (view) {
+        is TextView -> view.currentTextColor.takeIf { view.text.isNotEmpty() && Color.alpha(it) > 0x3F }
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { labelColor(view.getChildAt(it)) }
+        else -> null
+    }
+
+    private fun colorDistance(first: Int, second: Int): Int {
+        val dr = abs(Color.red(first) - Color.red(second))
+        val dg = abs(Color.green(first) - Color.green(second))
+        val db = abs(Color.blue(first) - Color.blue(second))
+        return dr + dg + db
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int = (color and 0x00FFFFFF) or (alpha shl 24)
 
     private fun View.setNativeChoiceEnabled(enabled: Boolean) {
         isEnabled = enabled
@@ -405,59 +428,63 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         for (index in 0 until childCount) getChildAt(index).setSelectedTree(selected)
     }
 
-    /** Loads tier artwork from the module APK; the host only ships one shared ANC icon. */
-    private fun depthIconDrawable(context: Context, level: YuanDaoAncLevel): Drawable? = runCatching {
-        val resources = context.packageManager
-            .getResourcesForApplication(ModuleContract.MODULE_PACKAGE)
-        ResourcesCompat.getDrawable(resources, LEVEL_ICONS.getValue(level), null)?.mutate()
-    }.onFailure {
-        ModuleLog.warn(COMPONENT, "YuanDao depth icon unavailable", it)
-    }.getOrNull()
-
-    /** Follows the card's selected accent so the chips match the native modes. */
-    private fun depthIconTint(context: Context): ColorStateList {
-        val accent = context.themeColor(android.R.attr.colorControlActivated, FALLBACK_ACCENT)
-        val idle = context.themeColor(android.R.attr.textColorSecondary, FALLBACK_IDLE)
-        return ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
-            intArrayOf(accent, idle),
-        )
-    }
-
-    private fun Context.themeColor(attr: Int, fallback: Int): Int {
-        val values = obtainStyledAttributes(intArrayOf(attr))
-        return try {
-            values.getColor(0, fallback)
-        } finally {
-            values.recycle()
-        }
-    }
-
     private fun Context.dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private fun ViewGroup.LayoutParams.copyWithHeight(height: Int): ViewGroup.LayoutParams =
+    /** Prefers the caption's own height; a fixed or match-parent height is kept verbatim. */
+    private fun ViewGroup.LayoutParams.resolveRowHeight(caption: View): Int {
+        if (height > 0) return height
+        if (height == ViewGroup.LayoutParams.MATCH_PARENT) return height
+        caption.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        return caption.measuredHeight.takeIf { it > 0 } ?: caption.context.dp(DEFAULT_ROW_HEIGHT_DP)
+    }
+
+    private fun ViewGroup.LayoutParams.copyWithSize(width: Int, height: Int): ViewGroup.LayoutParams =
         when (this) {
-            is LinearLayout.LayoutParams -> LinearLayout.LayoutParams(this).also { it.height = height }
-            is ViewGroup.MarginLayoutParams -> ViewGroup.MarginLayoutParams(this).also { it.height = height }
-            else -> ViewGroup.LayoutParams(this.width, height)
+            is LinearLayout.LayoutParams -> LinearLayout.LayoutParams(this).also {
+                it.width = width
+                it.height = height
+            }
+            is ViewGroup.MarginLayoutParams -> ViewGroup.MarginLayoutParams(this).also {
+                it.width = width
+                it.height = height
+            }
+            else -> ViewGroup.LayoutParams(width, height)
         }
+
+    private fun buildLevelChips(context: Context): List<LevelChip> = DEPTH_ORDER.map { level ->
+        val chip = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(context.dp(SEGMENT_PADDING_H_DP), 0, context.dp(SEGMENT_PADDING_H_DP), 0)
+        }
+        val label = TextView(context).apply {
+            text = LEVEL_LABELS.getValue(level)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, SEGMENT_TEXT_SP)
+            maxLines = 1
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+        }
+        chip.addView(label)
+        LevelChip(level, chip, label)
+    }
 
     private const val COMPONENT = "MiLinkUi"
     private const val SECTION_LABEL = "降噪控制"
     private const val ENABLED_ALPHA = 1.0f
-    private const val DISABLED_ALPHA = 0.45f
-    private const val REVEAL_DURATION_MS = 160L
-    private const val CHIP_GAP_DP = 6
-    private const val CHIP_PADDING_H_DP = 8
-    private const val CHIP_MIN_HEIGHT_DP = 24
-    private const val CHIP_ICON_DP = 13
-    private const val CHIP_LABEL_GAP_DP = 3
-    private const val CHIP_TEXT_SP = 11f
-    private const val CHIP_SELECTED_ALPHA = 0x26
-    private const val CHIP_CORNER_RADIUS_PX = 999f
-    private val FALLBACK_ACCENT = 0xFF3482FF.toInt()
-    private val FALLBACK_IDLE = 0xFF8A8A8E.toInt()
+    private const val DISABLED_ALPHA = 0.4f
+    private const val SEGMENT_PADDING_H_DP = 10
+    private const val SEGMENT_TEXT_SP = 12f
+    private const val DEFAULT_ROW_HEIGHT_DP = 20
+    private const val TRACK_ALPHA = 0x1C
+    private const val SEGMENT_SELECTED_ALPHA = 0x33
+    private const val FALLBACK_ACCENT_DISTANCE = 40
+    private const val SEGMENT_CORNER_RADIUS_PX = 999f
 
     private val MODE_ORDER = listOf(
         NoiseMode.OFF,
@@ -489,11 +516,6 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         YuanDaoAncLevel.NORMAL to "普通",
         YuanDaoAncLevel.DEEP to "深度",
         YuanDaoAncLevel.EXPERIMENTAL to "实验性",
-    )
-    private val LEVEL_ICONS = mapOf(
-        YuanDaoAncLevel.NORMAL to R.drawable.ic_yuandao_anc_normal,
-        YuanDaoAncLevel.DEEP to R.drawable.ic_yuandao_anc_deep,
-        YuanDaoAncLevel.EXPERIMENTAL to R.drawable.ic_yuandao_anc_experimental,
     )
 }
 
