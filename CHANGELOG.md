@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [3.4.4] - 2026-12-07
+
+### 调整
+
+- 原道 / NiceHCK OriG in：降噪深度行默认收起，只有在选中「降噪」时才淡入显示；切到关闭、
+  通透或风噪立即收起，卡片高度随之变化，不再长期占位。
+- 三个档位改用各自的图标（信号弧由少到多，实验性额外带星标），不再共用「降噪」图标；
+  选中时跟随卡片强调色，未选中使用次要文字色。
+
 ## [3.4.3] - 2026-12-07
 
 ### 新增
@@ -1068,7 +1077,8 @@ MOONDROP Pudding 实机适配；同时更新 Android、Kotlin 与 Gradle 构建�
 - Release 构建改用独立环境变量签名，不再使用 debug 证书。
 - 增加 CI、标签发布、APK 签名验证和 SHA-256 产物。
 
-[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.3...HEAD
+[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.4...HEAD
+[3.4.4]: https://github.com/silverpoetry/HyperEars/compare/v3.4.3...v3.4.4
 [3.4.3]: https://github.com/silverpoetry/HyperEars/compare/v3.4.2...v3.4.3
 [3.4.2]: https://github.com/silverpoetry/HyperEars/compare/v3.4.1...v3.4.2
 [3.4.1]: https://github.com/silverpoetry/HyperEars/compare/v3.4.0...v3.4.1

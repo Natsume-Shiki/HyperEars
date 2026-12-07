@@ -1,9 +1,16 @@
 package dev.hyperears.hook
 
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.res.ResourcesCompat
+import dev.hyperears.R
+import dev.hyperears.bridge.ModuleContract
 import dev.hyperears.integration.ControlRequest
 import dev.hyperears.integration.EarbudState
 import dev.hyperears.integration.MiLinkCardPresentationId
@@ -52,8 +59,14 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
 
         val depthItems = DEPTH_ORDER.map { level ->
             val source = row.items[SOURCE_INDEX.getValue(NoiseMode.ANC)]
-            host.createItem(source, LEVEL_LABELS.getValue(level))
+            val item = host.createItem(source, LEVEL_LABELS.getValue(level))
                 ?: return skipped(address, "depth-item-construction-failed")
+            item.applyDepthIcon(
+                row.layout.itemIconId,
+                depthIconDrawable(root.context, level),
+                depthIconTint(root.context),
+            )
+            item
         }
         val depthInstalled = host.installDepthRow(depthItems) != null
         if (!depthInstalled) {
@@ -103,6 +116,7 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
                 view.setNativeChoiceEnabled(projected.enabled)
                 view.setSelectedTree(MODE_ORDER[index] == projected.mode)
             }
+            host.setDepthRowVisible(projected.depthVisible)
             depthItems.mapNotNull(WeakReference<View>::get).forEachIndexed { index, view ->
                 val level = DEPTH_ORDER[index]
                 view.setNativeChoiceEnabled(projected.depthEnabled && level in projected.supportedLevels)
@@ -113,6 +127,7 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
                 ModuleLog.debug(
                     COMPONENT,
                     "rendered YuanDao four-mode card mode=${projected.mode} level=${projected.level} " +
+                        "depthVisible=${projected.depthVisible} " +
                         "address=${maskBluetoothAddress(address)}",
                 )
             }
@@ -121,6 +136,8 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         fun onModeClicked(mode: NoiseMode) {
             val current = environment.stateProvider(address)
             val request = YuanDaoFourModeCardPolicy.modeRequest(current, mode) ?: return
+            // Reveal the tier row immediately; the next render reconciles it with the device.
+            if (mode == NoiseMode.ANC) host.setDepthRowVisible(true)
             environment.controlSender(address, request)
         }
 
@@ -161,6 +178,7 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         }
         private val added = mutableListOf<WeakReference<View>>()
         private var depthRow: LinearLayout? = null
+        private var depthRowRequestedVisible = false
 
         fun createItem(source: View, label: String): View? =
             row.layout.createItem(root, source, label)
@@ -200,6 +218,8 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
             val rowView = LinearLayout(root.context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = params
+                // The depth row only makes sense while ANC is active; the first render reveals it.
+                visibility = View.GONE
             }
             items.forEach { item ->
                 rowView.addView(
@@ -214,8 +234,38 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
             return rowView
         }
 
+        /** Collapses the depth row outside ANC and fades it back in when ANC becomes current. */
+        fun setDepthRowVisible(visible: Boolean) {
+            val rowView = depthRow ?: return
+            // Track the target instead of the current visibility: a collapse in flight still reads
+            // as VISIBLE and must not swallow a reverse request.
+            if (depthRowRequestedVisible == visible) return
+            depthRowRequestedVisible = visible
+            rowView.animate().cancel()
+            if (!rowView.isAttachedToWindow) {
+                rowView.alpha = 1f
+                rowView.visibility = if (visible) View.VISIBLE else View.GONE
+                return
+            }
+            if (visible) {
+                rowView.alpha = 0f
+                rowView.visibility = View.VISIBLE
+                rowView.animate().alpha(1f).setDuration(REVEAL_DURATION_MS).start()
+            } else {
+                rowView.animate()
+                    .alpha(0f)
+                    .setDuration(COLLAPSE_DURATION_MS)
+                    .withEndAction {
+                        rowView.alpha = 1f
+                        rowView.visibility = View.GONE
+                    }
+                    .start()
+            }
+        }
+
         fun restore() {
             depthRow?.let { rowView ->
+                rowView.animate().cancel()
                 (rowView.parent as? ViewGroup)?.removeView(rowView)
             }
             depthRow = null
@@ -249,10 +299,51 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         for (index in 0 until childCount) getChildAt(index).setSelectedTree(selected)
     }
 
+    private fun View.applyDepthIcon(iconId: String, drawable: Drawable?, tint: ColorStateList?) {
+        if (drawable == null) return
+        val icon = findMiLinkView(iconId) as? ImageView ?: return
+        // The stock item may carry its own color filter, which would win over the tint list.
+        icon.colorFilter = null
+        icon.setImageDrawable(drawable)
+        icon.imageTintList = tint
+    }
+
+    /** Loads tier artwork from the module APK; the host only ships one shared ANC icon. */
+    private fun depthIconDrawable(context: Context, level: YuanDaoAncLevel): Drawable? = runCatching {
+        val resources = context.packageManager
+            .getResourcesForApplication(ModuleContract.MODULE_PACKAGE)
+        ResourcesCompat.getDrawable(resources, LEVEL_ICONS.getValue(level), null)?.mutate()
+    }.onFailure {
+        ModuleLog.warn(COMPONENT, "YuanDao depth icon unavailable; keeping the host icon", it)
+    }.getOrNull()
+
+    /** Follows the card's selected accent so the tier row matches the native modes. */
+    private fun depthIconTint(context: Context): ColorStateList {
+        val accent = context.themeColor(android.R.attr.colorControlActivated, FALLBACK_ACCENT)
+        val idle = context.themeColor(android.R.attr.textColorSecondary, FALLBACK_IDLE)
+        return ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+            intArrayOf(accent, idle),
+        )
+    }
+
+    private fun Context.themeColor(attr: Int, fallback: Int): Int {
+        val values = obtainStyledAttributes(intArrayOf(attr))
+        return try {
+            values.getColor(0, fallback)
+        } finally {
+            values.recycle()
+        }
+    }
+
     private const val COMPONENT = "MiLinkUi"
     private const val SECTION_LABEL = "降噪控制"
     private const val ENABLED_ALPHA = 1.0f
     private const val DISABLED_ALPHA = 0.45f
+    private const val REVEAL_DURATION_MS = 180L
+    private const val COLLAPSE_DURATION_MS = 140L
+    private val FALLBACK_ACCENT = 0xFF3482FF.toInt()
+    private val FALLBACK_IDLE = 0xFF8A8A8E.toInt()
 
     private val MODE_ORDER = listOf(
         NoiseMode.OFF,
@@ -285,6 +376,11 @@ internal object YuanDaoFourModeMiLinkCardAdapter : MiLinkCardAdapter {
         YuanDaoAncLevel.DEEP to "深度",
         YuanDaoAncLevel.EXPERIMENTAL to "实验性",
     )
+    private val LEVEL_ICONS = mapOf(
+        YuanDaoAncLevel.NORMAL to R.drawable.ic_yuandao_anc_normal,
+        YuanDaoAncLevel.DEEP to R.drawable.ic_yuandao_anc_deep,
+        YuanDaoAncLevel.EXPERIMENTAL to R.drawable.ic_yuandao_anc_experimental,
+    )
 }
 
 /** Pure projection and request policy, so the card contains no independent mode state. */
@@ -294,6 +390,7 @@ internal object YuanDaoFourModeCardPolicy {
         val level: YuanDaoAncLevel?,
         val enabled: Boolean,
         val depthEnabled: Boolean,
+        val depthVisible: Boolean,
         val supportedLevels: Set<YuanDaoAncLevel>,
     )
 
@@ -301,11 +398,13 @@ internal object YuanDaoFourModeCardPolicy {
         val feature = state.features.get<YuanDaoAncLevelFeatureState>()
         val active = state.sessionActive && state.connected
         val mode = state.noiseMode ?: NoiseMode.OFF
+        val ancActive = active && mode == NoiseMode.ANC
         return CardState(
             mode = mode,
             level = feature?.current,
             enabled = active,
-            depthEnabled = active && mode == NoiseMode.ANC,
+            depthEnabled = ancActive,
+            depthVisible = ancActive,
             supportedLevels = feature?.supported.orEmpty(),
         )
     }

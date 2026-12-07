@@ -27,12 +27,14 @@ class YuanDaoFourModeCardPolicyTest {
         assertEquals(NoiseMode.ANC, anc.mode)
         assertEquals(YuanDaoAncLevel.DEEP, anc.level)
         assertTrue(anc.depthEnabled)
+        assertTrue(anc.depthVisible)
 
         val wind = YuanDaoFourModeCardPolicy.render(
             state(NoiseMode.WIND, YuanDaoAncLevel.DEEP),
         )
         assertEquals(NoiseMode.WIND, wind.mode)
         assertFalse(wind.depthEnabled)
+        assertFalse("The tier row stays collapsed outside ANC", wind.depthVisible)
         assertNull(
             YuanDaoFourModeCardPolicy.levelRequest(
                 state(NoiseMode.WIND, YuanDaoAncLevel.DEEP),
@@ -44,6 +46,15 @@ class YuanDaoFourModeCardPolicyTest {
             YuanDaoAncLevel.DEEP,
             wind.level,
         )
+    }
+
+    @Test
+    fun depthRowCollapsesWhileDisconnected() {
+        val disconnected = YuanDaoFourModeCardPolicy.render(
+            state(NoiseMode.ANC, YuanDaoAncLevel.DEEP, active = false),
+        )
+        assertFalse(disconnected.depthVisible)
+        assertFalse(disconnected.depthEnabled)
     }
 
     @Test
