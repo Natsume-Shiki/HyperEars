@@ -46,6 +46,7 @@ data class ModuleSettings(
     val statusBarHeadsetIcon: Boolean = false,
     // Delay before lighting wireless_headset, to clear MIUI's connection-time icon recompute.
     val statusBarIconDelayMs: Int = DEFAULT_STATUS_ICON_DELAY_MS,
+    val batteryPresentation: BatteryPresentationSettings = BatteryPresentationSettings(),
 ) {
     companion object {
         const val DEFAULT_STATUS_ICON_DELAY_MS = 3_000
@@ -60,6 +61,29 @@ data class ModuleSettings(
 /** Package-level aliases for the status-bar icon delay bounds used by the runtime controller. */
 const val MIN_STATUS_ICON_DELAY_MS = ModuleSettings.MIN_STATUS_ICON_DELAY_MS
 const val MAX_STATUS_ICON_DELAY_MS = ModuleSettings.MAX_STATUS_ICON_DELAY_MS
+
+enum class BatteryReminderThreshold(val percent: Int?) {
+    OFF(null),
+    TEN(10),
+    TWENTY(20),
+    THIRTY(30),
+    ;
+
+    val title: String get() = percent?.let { "$it%" } ?: "关闭"
+
+    companion object {
+        fun fromStoredValue(value: Int): BatteryReminderThreshold =
+            entries.firstOrNull { it.percent == value } ?: OFF
+    }
+}
+
+data class BatteryPresentationSettings(
+    val retainCase: Boolean = false,
+    val headsetLow: BatteryReminderThreshold = BatteryReminderThreshold.OFF,
+    val caseLow: BatteryReminderThreshold = BatteryReminderThreshold.OFF,
+) {
+    val remindersEnabled: Boolean get() = headsetLow.percent != null || caseLow.percent != null
+}
 
 /**
  * Settings shared with injected processes through libxposed RemotePreferences.
@@ -82,6 +106,9 @@ object ModuleSettingsStore {
     private const val HEADSET_DETAIL_NOTIFICATION = "headset_detail_notification"
     private const val STATUS_BAR_HEADSET_ICON = "status_bar_headset_icon"
     private const val STATUS_BAR_ICON_DELAY_MS = "status_bar_icon_delay_ms"
+    private const val RETAIN_CASE_BATTERY = "retain_case_battery"
+    private const val HEADSET_LOW_BATTERY = "headset_low_battery"
+    private const val CASE_LOW_BATTERY = "case_low_battery"
     private const val REMOTE_MIGRATION_COMPLETE = "remote_migration_complete"
     private const val REMOTE_WRITE_PENDING = "remote_write_pending"
 
@@ -97,6 +124,11 @@ object ModuleSettingsStore {
         statusBarHeadsetIcon = preferences.getBoolean(STATUS_BAR_HEADSET_ICON, false),
         statusBarIconDelayMs = ModuleSettings.clampStatusBarIconDelayMs(
             preferences.getInt(STATUS_BAR_ICON_DELAY_MS, ModuleSettings.DEFAULT_STATUS_ICON_DELAY_MS),
+        ),
+        batteryPresentation = BatteryPresentationSettings(
+            retainCase = preferences.getBoolean(RETAIN_CASE_BATTERY, false),
+            headsetLow = BatteryReminderThreshold.fromStoredValue(preferences.getInt(HEADSET_LOW_BATTERY, 0)),
+            caseLow = BatteryReminderThreshold.fromStoredValue(preferences.getInt(CASE_LOW_BATTERY, 0)),
         ),
         disabledAdapterIds = preferences
             .getStringSet(DISABLED_ADAPTER_IDS, emptySet())
@@ -126,6 +158,9 @@ object ModuleSettingsStore {
                 STATUS_BAR_ICON_DELAY_MS,
                 ModuleSettings.clampStatusBarIconDelayMs(settings.statusBarIconDelayMs),
             )
+            .putBoolean(RETAIN_CASE_BATTERY, settings.batteryPresentation.retainCase)
+            .putInt(HEADSET_LOW_BATTERY, settings.batteryPresentation.headsetLow.percent ?: 0)
+            .putInt(CASE_LOW_BATTERY, settings.batteryPresentation.caseLow.percent ?: 0)
             .putStringSet(DISABLED_ADAPTER_IDS, settings.disabledAdapterIds.toRemotePreferencesSet())
             .putStringSet(FORCED_ADAPTER_IDS,
                 ForcedAdapterSettings.encode(settings.forcedAdapterIds).toRemotePreferencesSet())
@@ -197,6 +232,9 @@ object ModuleSettingsStore {
         HEADSET_DETAIL_NOTIFICATION,
         STATUS_BAR_HEADSET_ICON,
         STATUS_BAR_ICON_DELAY_MS,
+        RETAIN_CASE_BATTERY,
+        HEADSET_LOW_BATTERY,
+        CASE_LOW_BATTERY,
     )
 }
 
