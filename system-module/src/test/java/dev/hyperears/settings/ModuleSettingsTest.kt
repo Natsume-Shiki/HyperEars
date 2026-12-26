@@ -32,10 +32,10 @@ class ModuleSettingsTest {
         assertFalse(ModuleSettings().statusBarHeadsetIcon)
 
         val storage = TestSharedPreferences()
-        ModuleSettingsStore.write(storage, ModuleSettings(statusBarHeadsetIcon = true))
+        ModuleSettingsStore.save(storage, null, ModuleSettings(statusBarHeadsetIcon = true))
         assertTrue(ModuleSettingsStore.read(storage).statusBarHeadsetIcon)
 
-        ModuleSettingsStore.write(storage, ModuleSettings())
+        ModuleSettingsStore.save(storage, null, ModuleSettings())
         assertFalse(ModuleSettingsStore.read(storage).statusBarHeadsetIcon)
     }
 
@@ -50,7 +50,7 @@ class ModuleSettingsTest {
         assertEquals(5000, ModuleSettings.clampStatusBarIconDelayMs(7000))
 
         val storage = TestSharedPreferences()
-        ModuleSettingsStore.write(storage, ModuleSettings(statusBarIconDelayMs = 4500))
+        ModuleSettingsStore.save(storage, null, ModuleSettings(statusBarIconDelayMs = 4500))
         assertEquals(4500, ModuleSettingsStore.read(storage).statusBarIconDelayMs)
     }
 

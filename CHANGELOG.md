@@ -4,6 +4,71 @@
 
 ## [Unreleased]
 
+## [5.0.1] - 2026-12-26
+
+同步上游 5.0.0，并保留本 fork 的状态栏耳机图标与「原道 OriG in」四模式/三档支持。
+
+### 同步
+
+- 合并上游 5.0.0：五种语言、页面转场与弹窗动画、耳机识别流程重构，融合设备中心分别接收电量、降噪模式与连接状态。
+- 合并上游 4.1.0：戴灵 T3、华为 FreeClip 一代适配，修复贝壳王子 MO3 PRO 单耳无法切换模式。
+- 跟随上游设置页重构：Material 3 与 Miuix 共用同一套设置页。状态栏耳机图标开关与延迟滑块已迁移过去，两种风格各有一套控件。
+
+### 保留
+
+- 状态栏耳机图标与自定义延迟（0–5 秒，0.5 秒步进，默认 3 秒），默认关闭。
+- 原道 OriG in 四模式（关闭、通透、风噪、降噪）与「降噪控制」右侧的普通/深度/实验性三档。
+
+## [5.0.0] - 2026-12-24
+
+### 新增与改进
+
+- HyperEars 和融合设备中心的耳机卡片现支持简体中文、繁体中文、英语、日语和韩语。若系统提供「应用语言」选项，可为 HyperEars 单独选择语言。
+- 「关于 → 兼容性」支持按型号代码、别名和多语言关键词搜索耳机。搜索在后台进行，长列表按需加载。
+- 重新设计了页面转场和弹窗动画，优化了列表滚动，减少上下滑动时误切换标签页的情况。
+
+### 性能与连接
+
+- 重构耳机识别流程。启动时只读取各型号的适配资料，连接耳机时才创建匹配的适配器。收到重复的连接通知，或调整设置后匹配结果没变时，沿用当前适配器。
+- 连接提示和电量通知一起启用时，共用一份系统接口索引，减少系统蓝牙扩展启动时的重复扫描。
+- 厂商 App 接管耳机时，HyperEars 会取消尚未发出的控制指令。关闭「运行时退避」或暂停模块时，跳过对厂商 App 运行状态的查询。
+
+### 问题修复
+
+- 修复附近有其他设备时，连接耳机偶尔不弹窗或不显示超级岛的问题。
+- 耳机重连后，忽略旧连接返回的数据，避免覆盖当前状态。
+- 融合设备中心分别接收电量、降噪模式和连接状态。暂时读不到电量时，模式和连接状态仍能更新。
+- 修复 LSPosed 同步失败时，刚修改的设置可能丢失的问题。服务恢复后会自动同步最新设置。
+- 修复详细日志可能漏记首条未知指令的问题。导出日志时会区分「没有模块日志」和「读取失败」，方便排查故障。
+
+### 文档更新
+
+- 新增[耳机型号速查](https://github.com/silverpoetry/HyperEars/blob/main/docs/models.md)，与应用内的兼容性列表共用一份清单。可以按型号查看电量显示、可用模式和实测记录。
+- [安装指南](https://github.com/silverpoetry/HyperEars/blob/main/docs/installation.md)按功能列出需勾选的 LSPosed 作用域。[问题排查](https://github.com/silverpoetry/HyperEars/blob/main/docs/troubleshooting.md)可按“卡片不显示”“连接时不弹窗”等现象查找解决办法。
+
+### 升级提示
+
+覆盖安装后，请在 HyperEars 设置中重启蓝牙和 MiLink，或直接重启手机。使用连接弹窗、超级岛或电量通知时，请在 LSPosed 中勾选 `com.xiaomi.bluetooth`。
+
+感谢 [Doohee Kang](https://github.com/silverpoetry/HyperEars/pull/163) 贡献英文和韩文翻译。
+
+## [4.1.0] - 2026-12-19
+
+### 新增适配
+
+- **戴灵 T3** 可查看左右耳电量，支持降噪、关闭和通透三种模式。可在融合设备中心切换游戏模式，重新打开卡片后开关仍与耳机状态一致。更多设置可打开戴灵耳机 App。固件 1.6.0 已通过实机复核，暂不显示未确认的盒电量和充电状态。
+- **华为 FreeClip 一代** 支持自动识别，主页和融合设备中心可查看左右耳与充电盒电量。卡片保留音量和更多设置，移除误显示的降噪选项。
+
+### 修复
+
+- **贝壳王子 MO3 PRO** 修复单耳连接时无法切换模式的问题。仅用左耳、仅用右耳及双耳使用时，均已实测卡片显示、电量读取与模式切换。
+
+### 升级提示
+
+覆盖安装后，请在 HyperEars 设置中重启蓝牙和 MiLink，或重启设备。戴灵 T3 用户如需在厂商 App 运行时自动让出控制，请在 LSPosed 中勾选戴灵耳机 `com.dailing.audio` 作用域。
+
+感谢 [Jgckm](https://github.com/silverpoetry/HyperEars/pull/129)、[Haven-Lv](https://github.com/silverpoetry/HyperEars/pull/136) 和 [ZaneZhang111](https://github.com/silverpoetry/HyperEars/issues/97) 提交适配、提供日志并完成实机复核。
+
 ## [4.0.1] - 2026-12-10
 
 同步上游 4.0.0，并保留本 fork 的状态栏耳机图标与「原道 OriG in」四模式/三档支持。
@@ -1210,13 +1275,12 @@ MOONDROP Pudding 实机适配；同时更新 Android、Kotlin 与 Gradle 构建�
 - Release 构建改用独立环境变量签名，不再使用 debug 证书。
 - 增加 CI、标签发布、APK 签名验证和 SHA-256 产物。
 
-[Unreleased]: https://github.com/silverpoetry/HyperEars/compare/v3.4.5...HEAD
-[3.4.5]: https://github.com/silverpoetry/HyperEars/compare/v3.4.4...v3.4.5
-[3.4.4]: https://github.com/silverpoetry/HyperEars/compare/v3.4.3...v3.4.4
-[3.4.3]: https://github.com/silverpoetry/HyperEars/compare/v3.4.2...v3.4.3
-[3.4.2]: https://github.com/silverpoetry/HyperEars/compare/v3.4.1...v3.4.2
-[3.4.1]: https://github.com/silverpoetry/HyperEars/compare/v3.4.0...v3.4.1
-[3.4.0]: https://github.com/silverpoetry/HyperEars/compare/v3.3.0...v3.4.0
+[Unreleased]: https://github.com/Natsume-Shiki/HyperEars/compare/v5.0.1...HEAD
+[5.0.1]: https://github.com/Natsume-Shiki/HyperEars/releases/tag/v5.0.1
+[5.0.0]: https://github.com/silverpoetry/HyperEars/compare/v4.1.0...v5.0.0
+[4.1.0]: https://github.com/silverpoetry/HyperEars/compare/v4.0.0...v4.1.0
+[4.0.1]: https://github.com/Natsume-Shiki/HyperEars/releases/tag/v4.0.1
+[4.0.0]: https://github.com/silverpoetry/HyperEars/compare/v3.5.0...v4.0.0
 [3.2.1]: https://github.com/silverpoetry/HyperEars/compare/v3.2.0...v3.2.1
 [2.3.1]: https://github.com/silverpoetry/HyperEars/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/silverpoetry/HyperEars/compare/v2.2.1...v2.3.0
